@@ -21,6 +21,7 @@ const provider = new GoogleAuthProvider();
 let studentsData = [];
 let filteredData = [];
 let isDarkTheme = false;
+let currentStatusFilter = 'active';
 
 const UI = {
     loginView: document.getElementById('loginView'),
@@ -32,6 +33,7 @@ const UI = {
     userAvatar: document.getElementById('userAvatar'),
     userNameDisplay: document.getElementById('userNameDisplay'),
     searchInput: document.getElementById('searchInput'),
+    statusFilter: document.getElementById('statusFilter'),
     studentTableBody: document.getElementById('studentTableBody'),
     studentCount: document.getElementById('studentCount'),
 
@@ -172,10 +174,9 @@ async function fetchStudents() {
         const data = await response.json();
 
         studentsData = Array.isArray(data) ? data : (data.data || []);
-        filteredData = [...studentsData];
+        applyFilters();
 
         setupExcelFieldsModal(studentsData.length > 0 ? Object.keys(studentsData[0]) : []);
-        renderTable();
 
     } catch (err) {
         console.error(err);
@@ -234,22 +235,45 @@ function renderTable() {
     }).join('');
 }
 
-// ====== SEARCH ======
-UI.searchInput.addEventListener('input', (e) => {
-    const term = e.target.value.toLowerCase().trim();
-    if (!term) {
-        filteredData = [...studentsData];
-    } else {
-        filteredData = studentsData.filter(s => {
-            const classInfo = `${s.class_level || '-'}/${s.class_room || '-'}`.toLowerCase();
-            const fullName = `${s.prefix_name || ''}${s.first_name || ''} ${s.last_name || ''}`.toLowerCase();
-            const fullStr = Object.values(s).map(v => v ? v.toString() : '').join(' ').toLowerCase();
+// ====== FILTER & SEARCH ======
+function applyFilters() {
+    const term = UI.searchInput.value.toLowerCase().trim();
 
-            return fullStr.includes(term) || classInfo.includes(term) || fullName.includes(term);
-        });
-    }
+    filteredData = studentsData.filter(student => {
+        // Status check
+        const isStudying = student.status === 'กำลังศึกษา' || student.status === 'ปกติ' || student.status === '1';
+        const isMoved = student.status === 'ย้ายโรงเรียน';
+
+        let statusMatch = true;
+        if (currentStatusFilter === 'active') {
+            statusMatch = isStudying;
+        } else if (currentStatusFilter === 'moved') {
+            statusMatch = isMoved;
+        }
+
+        // Search check
+        if (!term) return statusMatch;
+
+        const classInfo = `${student.class_level || '-'}/${student.class_room || '-'}`.toLowerCase();
+        const fullName = `${student.prefix_name || ''}${student.first_name || ''} ${student.last_name || ''}`.toLowerCase();
+        const fullStr = Object.values(student).map(v => v ? v.toString() : '').join(' ').toLowerCase();
+
+        const searchMatch = fullStr.includes(term) || classInfo.includes(term) || fullName.includes(term);
+
+        return statusMatch && searchMatch;
+    });
+
     renderTable();
-});
+}
+
+UI.searchInput.addEventListener('input', applyFilters);
+
+if (UI.statusFilter) {
+    UI.statusFilter.addEventListener('change', (e) => {
+        currentStatusFilter = e.target.value;
+        applyFilters();
+    });
+}
 
 // ====== EXCEL EXPORT ======
 function setupExcelFieldsModal(keys) {
