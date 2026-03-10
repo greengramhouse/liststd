@@ -22,6 +22,8 @@ let studentsData = [];
 let filteredData = [];
 let isDarkTheme = false;
 let currentStatusFilter = 'active';
+let currentPage = 1;
+const itemsPerPage = 20;
 
 const UI = {
     loginView: document.getElementById('loginView'),
@@ -36,6 +38,11 @@ const UI = {
     statusFilter: document.getElementById('statusFilter'),
     studentTableBody: document.getElementById('studentTableBody'),
     studentCount: document.getElementById('studentCount'),
+    tableFooter: document.getElementById('tableFooter'),
+    paginationInfo: document.getElementById('paginationInfo'),
+    paginationContainer: document.getElementById('paginationContainer'),
+    profileModal: document.getElementById('profileModal'),
+    profileContent: document.getElementById('profileContent'),
 
     // Excel Modal
     excelFieldsContainer: document.getElementById('excelFieldsContainer'),
@@ -195,10 +202,21 @@ function renderTable() {
 
     if (filteredData.length === 0) {
         UI.studentTableBody.innerHTML = `<tr><td colspan="5" class="text-center py-8 text-slate-500">ไม่พบข้อมูลที่ค้นหา</td></tr>`;
+        if (UI.tableFooter) UI.tableFooter.classList.add('hidden');
         return;
     }
 
-    UI.studentTableBody.innerHTML = filteredData.map((student, index) => {
+    const totalPages = Math.ceil(filteredData.length / itemsPerPage);
+    if (currentPage > totalPages) currentPage = totalPages;
+    if (currentPage < 1) currentPage = 1;
+
+    const startIndex = (currentPage - 1) * itemsPerPage;
+    const endIndex = startIndex + itemsPerPage;
+    const paginatedData = filteredData.slice(startIndex, endIndex);
+
+    UI.studentTableBody.innerHTML = paginatedData.map((student, index) => {
+        const actualIndex = startIndex + index + 1;
+        const originalIndex = studentsData.indexOf(student);
         const fullName = `${student.prefix_name || ''}${student.first_name || ''} ${student.last_name || ''}`;
         const classInfo = `${student.class_level || '-'}/${student.class_room || '-'}`;
         const isStudying = student.status === 'กำลังศึกษา' || student.status === 'ปกติ' || student.status === '1';
@@ -213,8 +231,8 @@ function renderTable() {
         }
 
         return `
-            <tr class="hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors">
-                <td class="px-6 py-4 whitespace-nowrap text-sm text-slate-500 dark:text-slate-400 font-medium">${index + 1}</td>
+            <tr class="hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors cursor-pointer" onclick="openStudentProfile(${originalIndex})">
+                <td class="px-6 py-4 whitespace-nowrap text-sm text-slate-500 dark:text-slate-400 font-medium">${actualIndex}</td>
                 <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-pink_theme-700 dark:text-pink_theme-300">${student.student_number || student.student_id || '-'}</td>
                 <td class="px-6 py-4 whitespace-nowrap text-sm text-slate-700 dark:text-slate-200">
                     <div class="flex items-center gap-3">
@@ -233,10 +251,112 @@ function renderTable() {
             </tr>
         `;
     }).join('');
+
+    renderPagination(totalPages, startIndex + 1, Math.min(endIndex, filteredData.length), filteredData.length);
+}
+
+function renderPagination(totalPages, startPos, endPos, totalItems) {
+    if (totalPages <= 1) {
+        if (UI.tableFooter) UI.tableFooter.classList.add('hidden');
+        return;
+    }
+
+    if (UI.tableFooter) UI.tableFooter.classList.remove('hidden');
+    if (UI.paginationInfo) UI.paginationInfo.textContent = `แสดง ${startPos} ถึง ${endPos} จาก ${totalItems}`;
+
+    let html = '';
+
+    html += `<button onclick="changePage(${currentPage - 1})" class="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed" ${currentPage === 1 ? 'disabled' : ''}><i class="fa-solid fa-chevron-left"></i></button>`;
+
+    let startPage = Math.max(1, currentPage - 2);
+    let endPage = Math.min(totalPages, currentPage + 2);
+
+    if (startPage > 1) {
+        html += `<button onclick="changePage(1)" class="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">1</button>`;
+        if (startPage > 2) html += `<span class="px-2 text-slate-400">...</span>`;
+    }
+
+    for (let i = startPage; i <= endPage; i++) {
+        if (i === currentPage) {
+            html += `<button class="px-3 py-1.5 rounded-lg bg-pink_theme-500 text-white font-medium border border-pink_theme-500 shadow-sm">${i}</button>`;
+        } else {
+            html += `<button onclick="changePage(${i})" class="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">${i}</button>`;
+        }
+    }
+
+    if (endPage < totalPages) {
+        if (endPage < totalPages - 1) html += `<span class="px-2 text-slate-400">...</span>`;
+        html += `<button onclick="changePage(${totalPages})" class="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">${totalPages}</button>`;
+    }
+
+    html += `<button onclick="changePage(${currentPage + 1})" class="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed" ${currentPage === totalPages ? 'disabled' : ''}><i class="fa-solid fa-chevron-right"></i></button>`;
+
+    if (UI.paginationContainer) UI.paginationContainer.innerHTML = html;
+}
+
+window.changePage = function (page) {
+    currentPage = page;
+    renderTable();
+};
+
+window.openStudentProfile = function (index) {
+    const student = studentsData[index];
+    if (!student) return;
+
+    openModal('profileModal');
+
+    const fullName = `${student.prefix_name || ''}${student.first_name || ''} ${student.last_name || ''}`;
+    const initial = student.first_name ? student.first_name.charAt(0) : '?';
+    const isStudying = student.status === 'กำลังศึกษา' || student.status === 'ปกติ' || student.status === '1';
+    let statusClass = 'bg-slate-100 text-slate-800 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700';
+
+    if (isStudying) {
+        statusClass = 'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-900/40 dark:text-emerald-300 dark:border-emerald-800';
+    } else if (student.status === 'ย้ายโรงเรียน') {
+        statusClass = 'bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-900/40 dark:text-rose-300 dark:border-rose-800';
+    } else if (student.status) {
+        statusClass = 'bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-900/40 dark:text-amber-300 dark:border-amber-800';
+    }
+
+    let html = `
+        <div class="flex flex-col sm:flex-row gap-6 items-start mb-6 pb-6 border-b border-slate-200 dark:border-slate-700">
+            <div class="w-24 h-24 shrink-0 rounded-full bg-gradient-to-tr from-pink_theme-200 to-pink_theme-400 dark:from-pink_theme-700 dark:to-pink_theme-900 flex items-center justify-center text-pink_theme-800 dark:text-pink_theme-100 font-bold text-4xl shadow-lg border-4 border-white dark:border-slate-800">
+                ${initial}
+            </div>
+            <div>
+                <h4 class="text-2xl font-bold text-slate-800 dark:text-white mb-2">${fullName}</h4>
+                <div class="flex flex-wrap gap-2 mb-3">
+                    <span class="px-3 py-1 text-sm rounded-full border ${statusClass}">${student.status || 'ไม่มีสถานะ'}</span>
+                    <span class="px-3 py-1 text-sm rounded-full border bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700"><i class="fa-solid fa-id-card mr-1"></i> ${student.student_number || student.student_id || '-'}</span>
+                    <span class="px-3 py-1 text-sm rounded-full border bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700"><i class="fa-solid fa-chalkboard-user mr-1"></i> ชั้น ${student.class_level || '-'}/${student.class_room || '-'}</span>
+                </div>
+            </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    `;
+
+    const skipKeys = ['id', '_id', 'status', 'prefix_name', 'first_name', 'last_name', 'student_number', 'class_level', 'class_room'];
+    const fieldsToDisplay = Object.keys(FIELD_LABELS).filter(k => !skipKeys.includes(k));
+
+    fieldsToDisplay.forEach(key => {
+        const val = student[key];
+        if (val !== undefined && val !== null && val !== '') {
+            html += `
+                <div class="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-100 dark:border-slate-700/50">
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mb-1">${FIELD_LABELS[key] || key}</p>
+                    <p class="text-sm font-medium text-slate-800 dark:text-slate-200">${val}</p>
+                </div>
+            `;
+        }
+    });
+
+    html += `</div>`;
+    UI.profileContent.innerHTML = html;
 }
 
 // ====== FILTER & SEARCH ======
 function applyFilters() {
+    currentPage = 1;
     const term = UI.searchInput.value.toLowerCase().trim();
 
     filteredData = studentsData.filter(student => {
@@ -421,9 +541,9 @@ UI.btnGeneratePDF.addEventListener('click', () => {
 
     // Config dynamic columns
     const columnsDef = [
-        { text: 'ที่', style: 'tableHeader', alignment: 'center', margin: [0, 5, 0, 5] },
-        { text: 'เลขประจำตัว', style: 'tableHeader', alignment: 'center', margin: [0, 5, 0, 5] },
-        { text: 'ชื่อ - นามสกุล', style: 'tableHeader', alignment: 'center', margin: [0, 5, 0, 5] }
+        { text: 'ที่', style: 'tableHeader', alignment: 'center', margin: [0, 2, 0, 2] },
+        { text: 'เลขประจำตัว', style: 'tableHeader', alignment: 'center', margin: [0, 2, 0, 2] },
+        { text: 'ชื่อ - นามสกุล', style: 'tableHeader', alignment: 'center', margin: [0, 2, 0, 2] }
     ];
 
     for (let i = 0; i < numBlank; i++) {
@@ -436,7 +556,7 @@ UI.btnGeneratePDF.addEventListener('click', () => {
             headerText = (i + 1).toString();
         }
 
-        columnsDef.push({ text: headerText, style: 'tableHeader', alignment: 'center', margin: [0, 5, 0, 5] });
+        columnsDef.push({ text: headerText, style: 'tableHeader', alignment: 'center', margin: [0, 2, 0, 2] });
     }
 
     // Width map based on content
@@ -451,13 +571,13 @@ UI.btnGeneratePDF.addEventListener('click', () => {
         const fullName = `${student.prefix_name || ''}${student.first_name || ''} ${student.last_name || ''}`;
 
         const row = [
-            { text: (index + 1).toString(), alignment: 'center', margin: [0, 5, 0, 5] },
-            { text: (student.student_number || student.student_id || '-').toString(), alignment: 'center', margin: [0, 5, 0, 5] },
-            { text: fullName, margin: [0, 5, 0, 5] }
+            { text: (index + 1).toString(), alignment: 'center', margin: [0, 2, 0, 2] },
+            { text: (student.student_number || student.student_id || '-').toString(), alignment: 'center', margin: [0, 2, 0, 2] },
+            { text: fullName, margin: [0, 2, 0, 2] }
         ];
 
         for (let i = 0; i < numBlank; i++) {
-            row.push({ text: ' ', margin: [0, 5, 0, 5] });
+            row.push({ text: ' ', margin: [0, 2, 0, 2] });
         }
 
         bodyDatas.push(row);
@@ -515,7 +635,7 @@ UI.btnGeneratePDF.addEventListener('click', () => {
     };
 
     try {
-        pdfMake.createPdf(docDefinition).download('Student_Score_Sheet.pdf');
+        pdfMake.createPdf(docDefinition).open();
         window.closeModal('pdfModal');
 
         Swal.fire({
@@ -525,7 +645,7 @@ UI.btnGeneratePDF.addEventListener('click', () => {
             timer: 3000,
             timerProgressBar: true,
             icon: 'success',
-            title: 'สร้างไฟล์ PDF เรียบร้อยแล้ว'
+            title: 'เปิดหน้าต่างแสดงไฟล์ PDF แล้ว'
         });
     } catch (err) {
         console.error(err);
