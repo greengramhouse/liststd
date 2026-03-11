@@ -181,6 +181,14 @@ async function fetchStudents() {
         const data = await response.json();
 
         studentsData = Array.isArray(data) ? data : (data.data || []);
+
+        // เรียงรายชื่อนักเรียนตามรหัสประจำตัวนักเรียน
+        studentsData.sort((a, b) => {
+            const idA = (a.student_number || a.student_id || '').toString();
+            const idB = (b.student_number || b.student_id || '').toString();
+            return idA.localeCompare(idB, undefined, { numeric: true });
+        });
+
         applyFilters();
 
         setupExcelFieldsModal(studentsData.length > 0 ? Object.keys(studentsData[0]) : []);
@@ -231,7 +239,7 @@ function renderTable() {
         }
 
         return `
-            <tr class="hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors cursor-pointer" onclick="openStudentProfile(${originalIndex})">
+            <tr class="hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors cursor-pointer group relative" onclick="openStudentProfile(${originalIndex})" title="คลิกเพื่อดูข้อมูลนักเรียนทั้งหมด">
                 <td class="px-6 py-4 whitespace-nowrap text-sm text-slate-500 dark:text-slate-400 font-medium">${actualIndex}</td>
                 <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-pink_theme-700 dark:text-pink_theme-300">${student.student_number || student.student_id || '-'}</td>
                 <td class="px-6 py-4 whitespace-nowrap text-sm text-slate-700 dark:text-slate-200">
@@ -243,10 +251,15 @@ function renderTable() {
                     </div>
                 </td>
                 <td class="px-6 py-4 whitespace-nowrap text-sm text-slate-600 dark:text-slate-300">${classInfo}</td>
-                <td class="px-6 py-4 whitespace-nowrap">
-                    <span class="px-2.5 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${statusClass}">
-                        ${student.status || 'ไม่มีข้อมูล'}
-                    </span>
+                <td class="px-6 py-4 whitespace-nowrap relative">
+                    <div class="flex items-center justify-between">
+                        <span class="px-2.5 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${statusClass}">
+                            ${student.status || 'ไม่มีข้อมูล'}
+                        </span>
+                        <div class="opacity-0 group-hover:opacity-100 transition-opacity duration-200 ml-4 hidden sm:flex items-center text-pink_theme-500 text-xs gap-1.5">
+                            <i class="fa-solid fa-up-right-from-square"></i>ดูประวัติ
+                        </div>
+                    </div>
                 </td>
             </tr>
         `;
@@ -339,8 +352,15 @@ window.openStudentProfile = function (index) {
     const fieldsToDisplay = Object.keys(FIELD_LABELS).filter(k => !skipKeys.includes(k));
 
     fieldsToDisplay.forEach(key => {
-        const val = student[key];
+        let val = student[key];
         if (val !== undefined && val !== null && val !== '') {
+            if (key === 'code_citizen') {
+                const strVal = String(val).trim();
+                if (strVal.length > 4) {
+                    val = 'x'.repeat(strVal.length - 4) + strVal.slice(-4);
+                }
+            }
+
             html += `
                 <div class="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-100 dark:border-slate-700/50">
                     <p class="text-xs text-slate-500 dark:text-slate-400 mb-1">${FIELD_LABELS[key] || key}</p>
